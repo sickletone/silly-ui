@@ -345,8 +345,8 @@ local Library do
     local IconQueue = { }
     local IconWorking = false
 
-    function Library:ApplyIconAsync(Item, Icon, Provider)
-        TableInsert(IconQueue, { Item = Item, Icon = Icon, Provider = Provider })
+    function Library:ApplyIconAsync(Item, Icon, Provider, Callback)
+        TableInsert(IconQueue, { Item = Item, Icon = Icon, Provider = Provider, Callback = Callback })
 
         if IconWorking then
             return
@@ -355,15 +355,29 @@ local Library do
         IconWorking = true
 
         task.spawn(function()
-            while #IconQueue > 0 do
-                local Task = TableRemove(IconQueue, 1)
+            while true do
+                while #IconQueue > 0 do
+                    local Task = TableRemove(IconQueue, 1)
 
-                if Task then
-                    pcall(Library.ApplyIcon, Library, Task.Item, Task.Icon, Task.Provider)
+                    if Task then
+                        local Success, Applied = pcall(Library.ApplyIcon, Library, Task.Item, Task.Icon, Task.Provider)
+
+                        if Task.Callback then
+                            task.spawn(Task.Callback, Success and Applied == true)
+                        end
+                    end
                 end
-            end
 
-            IconWorking = false
+                -- Release the worker before checking again, otherwise an icon queued
+                -- in the same frame as the last one can be dropped forever
+                IconWorking = false
+
+                if #IconQueue == 0 then
+                    return
+                end
+
+                IconWorking = true
+            end
         end)
     end
 
@@ -4304,7 +4318,7 @@ local Library do
                     Size = UDim2New(0, 16, 0, 16),
                     Position = UDim2New(0, 10, 0.5, 0),
                     AnchorPoint = Vector2New(0, 0.5),
-                    Visible = SubTab.Icon ~= nil,
+                    Visible = false,
                     BorderSizePixel = 0,
                     ZIndex = 5,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -4344,6 +4358,33 @@ local Library do
                 SubTab.Items["Text"].Instance:GetPropertyChangedSignal("TextBounds"):Connect(function()
                     UpdateButtonSize()
                 end)
+
+                local function RefreshIcon(Icon)
+                    SubTab.Icon = Icon
+
+                    local HasIcon = Icon ~= nil
+
+                    SubTab.Items["Icon"].Instance.Visible = HasIcon
+                    SubTab.Items["Icon"].Instance.Image = ""
+                    SubTab.Items["Text"].Instance.Position = UDim2New(0, HasIcon and 32 or 12, 0.5, 0)
+
+                    UpdateButtonSize()
+
+                    if not HasIcon then
+                        return
+                    end
+
+                    Library:ApplyIconAsync(SubTab.Items["Icon"], Icon, nil, function(Applied)
+                        if Applied or SubTab.Icon ~= Icon then
+                            return
+                        end
+
+                        -- The icon could not be resolved, drop the empty slot so the label lines up
+                        SubTab.Items["Icon"].Instance.Visible = false
+                        SubTab.Items["Text"].Instance.Position = UDim2New(0, 12, 0.5, 0)
+                        UpdateButtonSize()
+                    end)
+                end
 
                 SubTab.Items["Button"] = Button
 
@@ -4412,11 +4453,7 @@ local Library do
                 end
 
                 function SubTab:SetIcon(Icon)
-                    SubTab.Icon = Icon
-                    SubTab.Items["Icon"].Instance.Visible = Icon ~= nil
-                    SubTab.Items["Text"].Instance.Position = UDim2New(0, Icon and 32 or 12, 0.5, 0)
-                    UpdateButtonSize()
-                    Library:ApplyIconAsync(SubTab.Items["Icon"], Icon)
+                    RefreshIcon(Icon)
                 end
 
                 function SubTab:UpdateButton(Active)
@@ -4435,7 +4472,7 @@ local Library do
                     Page:SelectSubTab(SubTab)
                 end)
 
-                Library:ApplyIconAsync(SubTab.Items["Icon"], SubTab.Icon)
+                RefreshIcon(SubTab.Icon)
 
                 TableInsert(Page.SubTabs, SubTab)
 

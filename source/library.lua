@@ -4395,7 +4395,7 @@ local Library do
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 0, 0, 44),
                     Size = UDim2New(1, 0, 1, -44),
-                    ZIndex = 3,
+                    ZIndex = 2,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
@@ -4433,7 +4433,7 @@ local Library do
                         BackgroundTransparency = 1,
                         Size = UDim2New(0, 100, 0, 100),
                         BackgroundColor3 = FromRGB(255, 255, 255),
-                        ZIndex = 3,
+                        ZIndex = 2,
                         BorderSizePixel = 0,
                         CanvasSize = UDim2New(0, 0, 0, 0)
                     })
